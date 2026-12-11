@@ -14,7 +14,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "iceslabs:packed_ice_slab"
+        "recipe": "iceslabs:packed_ice_slab"
       }
     }
   },
