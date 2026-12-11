@@ -2,7 +2,7 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-// e.g. 1.1.0+26.3 -> iceslabs-n-boatphysics-1.1.0+26.3.jar
+// e.g. 1.1.0+26.4 -> iceslabs-n-boatphysics-1.1.0+26.4.jar
 version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
 

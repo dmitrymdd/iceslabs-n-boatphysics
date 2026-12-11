@@ -12,7 +12,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
@@ -27,7 +27,7 @@ public final class ModBlocks {
 					.mapColor(MapColor.ICE)
 					.strength(0.5f)
 					.friction(0.98f)
-					.sound(SoundType.GLASS)
+					.sound(BlockSoundSets.ICE)
 					.noOcclusion());
 
 	public static final Block PACKED_ICE_SLAB = register("packed_ice_slab", SlabBlock::new,
@@ -35,14 +35,14 @@ public final class ModBlocks {
 					.mapColor(MapColor.ICE)
 					.strength(0.5f)
 					.friction(0.98f)
-					.sound(SoundType.GLASS));
+					.sound(BlockSoundSets.PACKED_ICE));
 
 	public static final Block BLUE_ICE_SLAB = register("blue_ice_slab", SlabBlock::new,
 			BlockBehaviour.Properties.of()
 					.mapColor(MapColor.ICE)
 					.strength(2.8f)
 					.friction(0.989f)
-					.sound(SoundType.GLASS));
+					.sound(BlockSoundSets.BLUE_ICE));
 
 	private ModBlocks() {
 	}
