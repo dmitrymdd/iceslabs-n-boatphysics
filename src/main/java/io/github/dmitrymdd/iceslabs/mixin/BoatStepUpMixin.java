@@ -5,6 +5,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.SlabBlock;
 import net.minecraft.block.enums.SlabType;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.MovementType;
 import net.minecraft.entity.vehicle.AbstractBoatEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -12,19 +13,29 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Lets boats climb onto ice slabs.
  * <p>
  * Boats normally have a step height of 0. We raise it only when an ice slab lies inside the area
- * the boat sweeps during this tick AND the slab's top is a climbable step above the boat's bottom.
- * getStepHeight() is queried by Entity.move() for the current tick's movement, which for boats is
- * getVelocity(), so the sweep matches the collision exactly. Slabs behind the boat or under it
- * do not count, so a boat riding on ice slabs cannot step onto other blocks.
+ * the boat sweeps during the current move() call AND the slab's top is a climbable step above the
+ * boat's bottom. Slabs behind the boat or under it do not count, so a boat riding on ice slabs
+ * cannot step onto other blocks.
+ * <p>
+ * The sweep uses the vector passed to move(), not getVelocity(): on the server a
+ * player-driven boat is moved by the client's packets with move(PLAYER, movement) while its
+ * velocity stays zero.
+ * <p>
+ * Vanilla steps up at most once per move() call. A fast boat (blue ice: about 3.6 blocks per tick)
+ * crosses several slab steps in one tick, climbs the first one, hits the next face and stops dead.
+ * So when a long move meets an ice slab, we split it into pieces of at most 0.5 blocks, each of
+ * which can step up on its own.
  */
 @Mixin(Entity.class)
 public abstract class BoatStepUpMixin {
@@ -32,15 +43,106 @@ public abstract class BoatStepUpMixin {
 	@Unique
 	private static final float ICESLABS_STEP_HEIGHT = 0.6f;
 
+	/** Longest horizontal piece of a split move: shorter than one slab step, so a piece meets at most one face. */
+	@Unique
+	private static final double ICESLABS_MAX_SUB_MOVE = 0.5;
+
+	/** The movement of the move() call in progress, or null outside move(). */
+	@Unique
+	private Vec3d iceslabs$movement;
+
+	@Unique
+	private boolean iceslabs$subMoving;
+
+	@Shadow
+	public boolean noClip;
+
+	@Shadow
+	public boolean horizontalCollision;
+
+	@Shadow
+	protected Vec3d movementMultiplier;
+
+	@Shadow
+	public abstract void move(MovementType type, Vec3d movement);
+
+	@Shadow
+	public abstract Vec3d getVelocity();
+
+	@Shadow
+	public abstract void setVelocity(Vec3d velocity);
+
+	@Shadow
+	protected abstract float getVelocityMultiplier();
+
+	@Inject(method = "move", at = @At("HEAD"), cancellable = true)
+	private void iceslabs$beforeMove(MovementType moverType, Vec3d delta, CallbackInfo ci) {
+		if (!((Object) this instanceof AbstractBoatEntity boat)) {
+			return;
+		}
+		this.iceslabs$movement = delta;
+
+		if (this.iceslabs$subMoving || this.noClip
+				|| (moverType != MovementType.SELF && moverType != MovementType.PLAYER)
+				// cobwebs and the like scale the whole move once; leave that to vanilla
+				|| this.movementMultiplier.lengthSquared() > 1.0E-7) {
+			return;
+		}
+
+		double length = delta.horizontalLength();
+		if (length <= ICESLABS_MAX_SUB_MOVE || !iceslabs$hasIceSlabStep(boat, delta)) {
+			return;
+		}
+
+		int pieces = MathHelper.ceil(length / ICESLABS_MAX_SUB_MOVE);
+		Vec3d piece = delta.multiply(1.0 / pieces);
+		this.iceslabs$subMoving = true;
+		try {
+			for (int i = 0; i < pieces; i++) {
+				this.move(moverType, piece);
+				if (this.horizontalCollision) {
+					break; // blocked: drop the rest of the move, as vanilla would
+				}
+			}
+		} finally {
+			this.iceslabs$subMoving = false;
+			this.iceslabs$movement = null;
+		}
+
+		// getVelocityMultiplier() returned 1 for the pieces; apply the real factor once, like a single vanilla move()
+		float speedFactor = this.getVelocityMultiplier();
+		this.setVelocity(this.getVelocity().multiply(speedFactor, 1.0, speedFactor));
+		ci.cancel();
+	}
+
+	@Inject(method = "move", at = @At("RETURN"))
+	private void iceslabs$afterMove(MovementType moverType, Vec3d delta, CallbackInfo ci) {
+		this.iceslabs$movement = null;
+	}
+
+	@Inject(method = "getVelocityMultiplier", at = @At("HEAD"), cancellable = true)
+	private void iceslabs$noSpeedFactorPerPiece(CallbackInfoReturnable<Float> cir) {
+		if (this.iceslabs$subMoving) {
+			cir.setReturnValue(1.0f);
+		}
+	}
+
 	@Inject(method = "getStepHeight", at = @At("HEAD"), cancellable = true)
 	private void iceslabs$climbIceSlabs(CallbackInfoReturnable<Float> cir) {
 		if (!((Object) this instanceof AbstractBoatEntity boat)) {
 			return;
 		}
+		Vec3d motion = this.iceslabs$movement != null ? this.iceslabs$movement : boat.getVelocity();
+		if (iceslabs$hasIceSlabStep(boat, motion)) {
+			cir.setReturnValue(ICESLABS_STEP_HEIGHT);
+		}
+	}
 
-		Vec3d motion = boat.getVelocity();
+	/** True if an ice slab whose top is a climbable step above the boat's bottom lies in the area swept by motion. */
+	@Unique
+	private static boolean iceslabs$hasIceSlabStep(AbstractBoatEntity boat, Vec3d motion) {
 		if (motion.horizontalLengthSquared() < 1.0E-6) {
-			return;
+			return false;
 		}
 
 		Box box = boat.getBoundingBox();
@@ -67,11 +169,11 @@ public abstract class BoatStepUpMixin {
 					double top = y + (state.get(SlabBlock.TYPE) == SlabType.BOTTOM ? 0.5 : 1.0);
 					double rise = top - bottom;
 					if (rise > 1.0E-3 && rise <= ICESLABS_STEP_HEIGHT) {
-						cir.setReturnValue(ICESLABS_STEP_HEIGHT);
-						return;
+						return true;
 					}
 				}
 			}
 		}
+		return false;
 	}
 }
