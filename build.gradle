@@ -43,3 +43,37 @@ jar {
 		rename { "${it}_${inputs.properties.archivesName}" }
 	}
 }
+
+// Dev-only test mod (src/testmod): replays boats through the server's vehicle-move path.
+// It is only on the runTestServer classpath and never goes into the release jar.
+sourceSets {
+	testmod {
+		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+		runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+	}
+}
+
+loom {
+	mods {
+		iceslabs {
+			sourceSet sourceSets.main
+		}
+		iceslabs_testmod {
+			sourceSet sourceSets.testmod
+		}
+	}
+
+	runs {
+		testServer {
+			server()
+			name = "Test Server"
+			source sourceSets.testmod
+		}
+	}
+
+	// One run folder per Minecraft version, so worlds of different versions never mix
+	// (opening a world in an older version than it was last saved in loses chunks).
+	runConfigs.configureEach {
+		runDir = name == "testServer" ? "run-${project.minecraft_version}-test" : "run-${project.minecraft_version}"
+	}
+}

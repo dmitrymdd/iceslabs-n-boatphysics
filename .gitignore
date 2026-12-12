@@ -41,3 +41,7 @@ replay_*.log
 
 # archives
 *.zip
+run-*/
+
+# local sdk paths written by Android Studio / IntelliJ
+local.properties
