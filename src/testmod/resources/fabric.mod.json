@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "iceslabs_testmod",
+	"version": "1.0.0",
+	"name": "Ice Slabs test mod (dev only)",
+	"description": "Replays tagged boats through the server's vehicle-move path. Only on the runTestServer classpath, never in the release jar.",
+	"license": "CC0-1.0",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"io.github.dmitrymdd.iceslabs.test.ReplayTest"
+		]
+	},
+	"mixins": [
+		"iceslabs_testmod.mixins.json"
+	],
+	"depends": {
+		"iceslabs": "*",
+		"fabric-api": "*"
+	}
+}

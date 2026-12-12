@@ -35,7 +35,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Vanilla steps up at most once per move() call. A fast boat (blue ice: about 3.6 blocks per tick)
  * crosses several slab steps in one tick, climbs the first one, hits the next face and stops dead.
  * So when a long move meets an ice slab, we split it into pieces of at most 0.5 blocks, each of
- * which can step up on its own.
+ * which can step up on its own. Only the side that simulates the boat splits; the server replaying a
+ * driver's move keeps vanilla's single move (see iceslabs$beforeMove).
  */
 @Mixin(Entity.class)
 public abstract class BoatStepUpMixin {
@@ -82,8 +83,13 @@ public abstract class BoatStepUpMixin {
 		}
 		this.iceslabs$movement = delta;
 
+		// Split only where the boat simulates itself (SELF): on the driver's client, or on the server for a
+		// boat nobody drives. A PLAYER move is the server replaying a path the client already resolved, and
+		// one vanilla move() reproduces it: it applies the climb (y) first, then the horizontal part. Split
+		// pieces would lose onGround after the first upward piece, could not step any more and fall short,
+		// and the server would reject the move ("moved wrongly") and snap the boat back.
 		if (this.iceslabs$subMoving || this.noClip
-				|| (moverType != MovementType.SELF && moverType != MovementType.PLAYER)
+				|| moverType != MovementType.SELF
 				// cobwebs and the like scale the whole move once; leave that to vanilla
 				|| this.movementMultiplier.lengthSquared() > 1.0E-7) {
 			return;

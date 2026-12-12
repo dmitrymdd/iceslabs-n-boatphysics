@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "io.github.dmitrymdd.iceslabs.test.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"GhostAuthorityMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
