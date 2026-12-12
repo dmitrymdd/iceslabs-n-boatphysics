@@ -31,6 +31,7 @@ bin/
 # fabric
 
 run/
+run-*/
 
 # java
 
@@ -41,3 +42,6 @@ replay_*.log
 
 # archives
 *.zip
+
+# local sdk paths written by Android Studio / IntelliJ
+local.properties
